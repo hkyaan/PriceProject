@@ -1,0 +1,20 @@
+@page "/login"
+@attribute [AllowAnonymous]
+
+<section class="panel login">
+    <h1>Вход</h1>
+    @if (Error == 1)
+    {
+        <p class="error" role="alert">Проверьте логин и пароль.</p>
+    }
+    <form method="post" action="/session/login">
+        <AntiforgeryToken />
+        <label>Логин <input name="username" autocomplete="username" required /></label>
+        <label>Пароль <input type="password" name="password" autocomplete="current-password" required /></label>
+        <button type="submit">Войти</button>
+    </form>
+</section>
+
+@code {
+    [SupplyParameterFromQuery] public int? Error { get; set; }
+}

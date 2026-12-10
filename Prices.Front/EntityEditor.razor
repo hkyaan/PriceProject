@@ -1,0 +1,150 @@
+@* Универсальный CRUD-редактор: список с фильтром и страницами, форма добавления и изменения, удаление с подтверждением. *@
+@typeparam T where T : class, IEntity, new()
+@inject ApiClient Api
+
+<section class="panel">
+    <div class="filters">
+        <label>Поиск <input @bind="filter" @bind:event="oninput" @bind:after="ResetPage" placeholder="Начните вводить…" /></label>
+        <label>Строк на странице
+            <select @bind="size" @bind:after="ResetPage">
+                <option value="10">10</option>
+                <option value="20">20</option>
+                <option value="50">50</option>
+            </select>
+        </label>
+        <button disabled="@(!CanAdd || busy)" @onclick="StartAdd">Добавить</button>
+    </div>
+    @if (error is not null) { <p class="error" role="alert">@error</p> }
+    @if (busy) { <p role="status">Загрузка…</p> }
+    @if (editing is not null)
+    {
+        <EditForm Model="editing" OnValidSubmit="Save" class="edit-form">
+            <DataAnnotationsValidator />
+            <fieldset disabled="@busy">
+                <legend>@(editing.Id == 0 ? "Новая запись" : "Редактирование")</legend>
+                <div class="edit-fields">@Fields(editing)</div>
+                <ValidationSummary />
+                <div class="actions">
+                    <button type="submit">Сохранить</button>
+                    <button type="button" class="secondary" @onclick="Cancel">Отмена</button>
+                </div>
+            </fieldset>
+        </EditForm>
+    }
+    @{
+        var filtered = rows.Where(row => Label(row).Contains(filter, StringComparison.CurrentCultureIgnoreCase) ||
+            Summary(row).Contains(filter, StringComparison.CurrentCultureIgnoreCase)).ToList();
+        var lastPage = Math.Max(0, (filtered.Count - 1) / size);
+        var currentPage = Math.Min(page, lastPage);
+    }
+    @if (filtered.Count == 0 && !busy)
+    {
+        <p>Записи не найдены.</p>
+    }
+    else if (filtered.Count > 0)
+    {
+        <p class="muted">Найдено: @filtered.Count</p>
+        <div class="table-scroll">
+            <table>
+                <thead><tr><th scope="col">Запись</th><th scope="col">Сведения</th><th scope="col">Действия</th></tr></thead>
+                <tbody>
+                @foreach (var row in filtered.Skip(currentPage * size).Take(size))
+                {
+                    <tr>
+                        <th scope="row">@Label(row)</th><td>@Summary(row)</td>
+                        <td>
+                            <div class="actions">
+                                <button class="secondary" disabled="@busy" @onclick="() => Edit(row.Id)">Изменить</button>
+                                @if (confirmId == row.Id)
+                                {
+                                    <button class="danger" disabled="@busy" @onclick="() => Delete(row.Id)">Подтвердить удаление</button>
+                                    <button class="secondary" @onclick="() => confirmId = null">Отмена</button>
+                                }
+                                else
+                                {
+                                    <button class="danger" disabled="@busy" @onclick="() => confirmId = row.Id">Удалить</button>
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        @if (lastPage > 0)
+        {
+            <div class="pagination">
+                <button class="secondary" disabled="@(currentPage == 0)" @onclick="() => page = currentPage - 1">Назад</button>
+                <span>@(currentPage + 1) из @(lastPage + 1)</span>
+                <button class="secondary" disabled="@(currentPage == lastPage)" @onclick="() => page = currentPage + 1">Далее</button>
+            </div>
+        }
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string Path { get; set; } = "";
+    [Parameter, EditorRequired] public Func<T, string> Label { get; set; } = default!;
+    [Parameter, EditorRequired] public Func<T, string> Summary { get; set; } = default!;
+    [Parameter, EditorRequired] public RenderFragment<T> Fields { get; set; } = default!;
+    [Parameter] public bool CanAdd { get; set; } = true;
+    [Parameter] public Func<IEnumerable<T>, IEnumerable<T>>? Order { get; set; }
+
+    private List<T> rows = [];
+    private T? editing;
+    private int? confirmId;
+    private string? error;
+    private string filter = "";
+    private int size = 10;
+    private int page;
+    private bool busy = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await Run(Refresh);
+        StateHasChanged();
+    }
+
+    private async Task Refresh()
+    {
+        var list = await Api.GetAsync<List<T>>(Path);
+        rows = Order is null ? list : Order(list).ToList();
+    }
+
+    private void ResetPage() => page = 0;
+
+    private void StartAdd()
+    {
+        error = null;
+        editing = new T();
+    }
+
+    private void Cancel() => editing = null;
+    private Task Edit(int id) => Run(async () => editing = await Api.GetAsync<T>($"{Path}/{id}"));
+
+    private Task Save() => Run(async () =>
+    {
+        var row = editing!;
+        await Api.SendAsync(row.Id == 0 ? "POST" : "PUT", row.Id == 0 ? Path : $"{Path}/{row.Id}", row);
+        editing = null;
+        await Refresh();
+    });
+
+    private Task Delete(int id) => Run(async () =>
+    {
+        await Api.SendAsync("DELETE", $"{Path}/{id}");
+        if (editing?.Id == id) editing = null;
+        confirmId = null;
+        await Refresh();
+    });
+
+    private async Task Run(Func<Task> operation)
+    {
+        busy = true;
+        error = null;
+        try { await operation(); }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException) { error = ex.Message; }
+        finally { busy = false; }
+    }
+}

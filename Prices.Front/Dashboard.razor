@@ -1,0 +1,162 @@
+@page "/"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject ApiClient Api
+
+<h1>Динамика цены товара</h1>
+
+<section class="panel" aria-label="Запрос отчёта">
+    <form class="filters" @onsubmit="LoadReport" @onsubmit:preventDefault>
+        <label>Товар
+            <select @bind="productId" disabled="@busy">
+                @foreach (var group in products.GroupBy(p => p.Category).OrderBy(g => g.Key))
+                {
+                    <optgroup label="@group.Key">
+                        @foreach (var product in group.OrderBy(p => p.Name))
+                        {
+                            <option value="@product.Id">@product.Name</option>
+                        }
+                    </optgroup>
+                }
+            </select>
+        </label>
+        <label>Регион
+            <select @bind="regionId" disabled="@busy">
+                @foreach (var region in regions)
+                {
+                    <option value="@region.Id">@region.Name</option>
+                }
+            </select>
+        </label>
+        <label>С месяца <input type="month" required @bind="from" disabled="@busy" /></label>
+        <label>По месяц <input type="month" required @bind="to" disabled="@busy" /></label>
+        <button disabled="@(busy || products.Count == 0 || regions.Count == 0)">Показать</button>
+    </form>
+</section>
+
+@if (busy) { <p role="status">Загрузка…</p> }
+@if (error is not null) { <p class="error" role="alert">@error</p> }
+@if (!busy && error is null && (products.Count == 0 || regions.Count == 0)) { <p>Товары или регионы ещё не добавлены.</p> }
+
+@if (report is not null)
+{
+    <section class="panel">
+        <div class="section-heading">
+            <div>
+                <h2>@report.Product <span class="muted">· @report.Region</span></h2>
+                <p class="muted">@Period(report.From) — @Period(report.To), цена за @report.Unit</p>
+            </div>
+            @if (report.Rows.Count > 0)
+            {
+                <div class="actions">
+                    <a class="button secondary" href="@(reportUrl + "&format=csv")">Скачать CSV</a>
+                    <a class="button secondary" href="@(reportUrl + "&format=html")">Скачать HTML</a>
+                </div>
+            }
+        </div>
+
+        @if (report.Summary is not { } s)
+        {
+            <p>За выбранный период данных нет. Выберите другой период.</p>
+        }
+        else
+        {
+            <div class="stats">
+                <div class="stat"><span>В начале периода</span><strong>@Money(s.First)</strong></div>
+                <div class="stat"><span>В конце периода</span><strong>@Money(s.Last)</strong></div>
+                <div class="stat @(s.Change > 0 ? "up" : s.Change < 0 ? "down" : "")">
+                    <span>Изменение</span>
+                    <strong>@s.ChangePercent.ToString("+0.00;-0.00;0") %</strong>
+                    <small>@s.Change.ToString("+#,0.00;-#,0.00;0") ₽</small>
+                </div>
+                <div class="stat"><span>Средняя</span><strong>@Money(s.Average)</strong></div>
+                <div class="stat"><span>Мин. / макс.</span><strong>@s.Min.ToString("#,0.00") / @s.Max.ToString("#,0.00")</strong></div>
+            </div>
+
+            @if (report.Rows.Count >= 2)
+            {
+                <TrendChart Rows="report.Rows" Title="@($"{report.Product}, {report.Region}")" />
+            }
+            else
+            {
+                <p>Для графика нужны данные хотя бы за два месяца.</p>
+            }
+
+            <div class="table-scroll">
+                <table>
+                    <thead><tr>
+                        <th scope="col">Месяц</th>
+                        <th scope="col">Цена, ₽/@report.Unit</th>
+                        <th scope="col">К пред. месяцу</th>
+                        <th scope="col">Источник</th>
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var row in Enumerable.Reverse(report.Rows))
+                    {
+                        <tr>
+                            <th scope="row">@YearMonth.Display(row.Year, row.Month)</th>
+                            <td>@row.Price.ToString("#,0.00")</td>
+                            <td class="@(row.ChangePercent > 0 ? "up" : row.ChangePercent < 0 ? "down" : "")">
+                                @(row.ChangePercent is { } c ? c.ToString("+0.00;-0.00;0") + " %" : "—")
+                            </td>
+                            <td class="muted">@row.Source</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private List<Product> products = [];
+    private List<Region> regions = [];
+    private PriceReport? report;
+    private string? reportUrl;
+    private string? error;
+    private int productId;
+    private int regionId;
+    private DateTime from = new(2024, 1, 1);
+    private DateTime to = new(2025, 12, 1);
+    private bool busy = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            products = await Api.GetAsync<List<Product>>("/api/products");
+            regions = await Api.GetAsync<List<Region>>("/api/regions");
+            productId = products.FirstOrDefault()?.Id ?? 0;
+            regionId = regions.FirstOrDefault()?.Id ?? 0;
+            if (productId > 0 && regionId > 0) await LoadReport();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException) { error = ex.Message; }
+        finally { busy = false; StateHasChanged(); }
+    }
+
+    private async Task LoadReport()
+    {
+        busy = true;
+        error = null;
+        report = null;
+        try
+        {
+            if (to < from)
+            {
+                error = "Начальный месяц должен быть не позже конечного.";
+                return;
+            }
+            reportUrl = $"/api/report?productId={productId}&regionId={regionId}&from={from:yyyy-MM}&to={to:yyyy-MM}";
+            report = await Api.GetAsync<PriceReport>(reportUrl);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException) { error = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private static string Money(decimal value) => value.ToString("#,0.00") + " ₽";
+
+    private static string Period(string value) =>
+        YearMonth.TryParse(value, out var key) ? YearMonth.Display(key) : value;
+}

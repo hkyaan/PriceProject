@@ -1,0 +1,151 @@
+@page "/management"
+@attribute [Authorize(Roles = "Administrator")]
+@rendermode InteractiveServer
+@inject ApiClient Api
+
+<h1>Управление данными</h1>
+<nav class="tabs" aria-label="Разделы управления">
+    @foreach (var (index, title) in Tabs)
+    {
+        <button class="secondary" aria-pressed="@(tab == index ? "true" : "false")" @onclick="() => SwitchTab(index)">@title</button>
+    }
+</nav>
+
+@if (lookupError is not null) { <p class="error" role="alert">@lookupError</p> }
+
+@if (tab == 0)
+{
+    <EntityEditor T="Product" Path="/api/products" Label="@(p => p.Name)" Summary="@(p => $"{p.Category} · {p.Unit}")"
+                  Order="@(list => list.OrderBy(p => p.Category).ThenBy(p => p.Name))">
+        <Fields Context="row">
+            <label>Название <InputText @bind-Value="row.Name" /></label>
+            <label>Категория <InputText @bind-Value="row.Category" list="categories" /></label>
+            <label>Единица <InputText @bind-Value="row.Unit" list="units" /></label>
+            <datalist id="categories">
+                <option value="Хлеб и крупы" /><option value="Молочные продукты" /><option value="Мясо и яйца" />
+                <option value="Овощи и фрукты" /><option value="Бакалея" />
+            </datalist>
+            <datalist id="units"><option value="кг" /><option value="л" /><option value="шт" /><option value="10 шт" /></datalist>
+        </Fields>
+    </EntityEditor>
+}
+else if (tab == 1)
+{
+    <EntityEditor T="Region" Path="/api/regions" Label="@(r => r.Name)" Summary="@(r => r.Type)">
+        <Fields Context="row">
+            <label>Название <InputText @bind-Value="row.Name" /></label>
+            <label>Тип <InputText @bind-Value="row.Type" list="region-types" /></label>
+            <datalist id="region-types">
+                <option value="Город" /><option value="Область" /><option value="Край" /><option value="Республика" />
+            </datalist>
+        </Fields>
+    </EntityEditor>
+}
+else if (tab == 2)
+{
+    <EntityEditor T="DataSource" Path="/api/sources" Label="@(s => s.SourceName)" Summary="SourceSummary">
+        <Fields Context="row">
+            <label>Название <InputText @bind-Value="row.SourceName" /></label>
+            <label>Тип
+                <InputSelect @bind-Value="row.DocumentType">
+                    <option value="@SourceType.Manual">Ручной ввод</option>
+                    <option value="@SourceType.CsvFile">Файл CSV</option>
+                </InputSelect>
+            </label>
+            <label>Ссылка <InputText type="url" @bind-Value="row.Url" /></label>
+            <label>Дата публикации <InputDate @bind-Value="row.PublicationDate" /></label>
+            <label>Описание <InputTextArea @bind-Value="row.Description" /></label>
+        </Fields>
+    </EntityEditor>
+}
+else if (tab == 3 && loaded)
+{
+    <EntityEditor T="PriceRecord" Path="/api/prices" Label="RecordLabel" Summary="RecordSummary"
+                  CanAdd="@(products.Count > 0 && regions.Count > 0 && sources.Count > 0)"
+                  Order="@(list => list.OrderByDescending(r => r.Year).ThenByDescending(r => r.Month).ThenBy(r => r.ProductId))">
+        <Fields Context="row">
+            <label>Товар
+                <InputSelect @bind-Value="row.ProductId">
+                    <option value="0">Выберите товар</option>
+                    @foreach (var product in products.OrderBy(p => p.Name))
+                    {
+                        <option value="@product.Id">@product.Name (@product.Unit)</option>
+                    }
+                </InputSelect>
+            </label>
+            <label>Регион
+                <InputSelect @bind-Value="row.RegionId">
+                    <option value="0">Выберите регион</option>
+                    @foreach (var region in regions)
+                    {
+                        <option value="@region.Id">@region.Name</option>
+                    }
+                </InputSelect>
+            </label>
+            <label>Источник
+                <InputSelect @bind-Value="row.DataSourceId">
+                    <option value="0">Выберите источник</option>
+                    @foreach (var source in sources)
+                    {
+                        <option value="@source.Id">@source.SourceName</option>
+                    }
+                </InputSelect>
+            </label>
+            <label>Год <InputNumber @bind-Value="row.Year" /></label>
+            <label>Месяц
+                <InputSelect @bind-Value="row.Month">
+                    @for (var m = 1; m <= 12; m++)
+                    {
+                        <option value="@m">@CultureInfo.GetCultureInfo("ru-RU").DateTimeFormat.GetMonthName(m)</option>
+                    }
+                </InputSelect>
+            </label>
+            <label>Цена, ₽ <InputNumber @bind-Value="row.Price" step="0.01" /></label>
+        </Fields>
+    </EntityEditor>
+}
+else if (tab == 4 && loaded)
+{
+    <CsvImport Sources="sources" />
+}
+
+@code {
+    private static readonly (int, string)[] Tabs =
+        [(0, "Товары"), (1, "Регионы"), (2, "Источники"), (3, "Цены"), (4, "Импорт CSV")];
+
+    private int tab;
+    private bool loaded;
+    private List<Product> products = [];
+    private List<Region> regions = [];
+    private List<DataSource> sources = [];
+    private string? lookupError;
+
+    private async Task SwitchTab(int value)
+    {
+        if (tab == value) return;
+        tab = value;
+        loaded = false;
+        lookupError = null;
+        if (tab < 3) return;
+        // Для цен и импорта нужны свежие справочники.
+        try
+        {
+            products = await Api.GetAsync<List<Product>>("/api/products");
+            regions = await Api.GetAsync<List<Region>>("/api/regions");
+            sources = await Api.GetAsync<List<DataSource>>("/api/sources");
+            loaded = true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException) { lookupError = ex.Message; }
+    }
+
+    private static string SourceSummary(DataSource s) =>
+        (s.DocumentType == SourceType.CsvFile ? "Файл CSV" : "Ручной ввод") +
+        (s.PublicationDate is { } date ? $" · {date:dd.MM.yyyy}" : "") +
+        (string.IsNullOrWhiteSpace(s.Description) ? "" : $" · {s.Description}");
+
+    private string RecordLabel(PriceRecord r) =>
+        $"{products.Find(p => p.Id == r.ProductId)?.Name ?? $"Товар {r.ProductId}"} · " +
+        $"{regions.Find(x => x.Id == r.RegionId)?.Name ?? $"Регион {r.RegionId}"} · {YearMonth.Display(r.Year, r.Month)}";
+
+    private static string RecordSummary(PriceRecord r) => $"{r.Price:#,0.00} ₽ · {r.Source?.SourceName}";
+}

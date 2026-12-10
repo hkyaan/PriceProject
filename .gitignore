@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+.vs/
+.vscode/
+.idea/
+publish/
+**/App_Data/
+*.user
+.DS_Store
+.claude/

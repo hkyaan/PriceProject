@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Prices.Domain/Prices.Domain.csproj" />
+  <Project Path="Prices.Infrastructure/Prices.Infrastructure.csproj" />
+  <Project Path="Prices.Api/Prices.Api.csproj" />
+  <Project Path="Prices.Front/Prices.Front.csproj" />
+</Solution>

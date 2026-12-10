@@ -1,0 +1,22 @@
+@inherits LayoutComponentBase
+
+<header class="site-header">
+    <nav class="container navigation" aria-label="Основное меню">
+        <a class="brand" href="/">🛒 Цены на продукты</a>
+        <AuthorizeView>
+            <Authorized>
+                <a href="/">Динамика цены</a>
+                <a href="/basket">Корзина</a>
+                <AuthorizeView Roles="Administrator" Context="admin">
+                    <a href="/management">Управление</a>
+                </AuthorizeView>
+                <span class="muted">@context.User.Identity?.Name</span>
+                <form method="post" action="/session/logout">
+                    <AntiforgeryToken />
+                    <button class="quiet" type="submit">Выйти</button>
+                </form>
+            </Authorized>
+        </AuthorizeView>
+    </nav>
+</header>
+<main class="container">@Body</main>

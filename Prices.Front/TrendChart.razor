@@ -1,0 +1,60 @@
+@* Линейный график цены по месяцам (SVG без сторонних библиотек). Пропуски в данных остаются разрывами. *@
+
+@{
+    var keys = Rows.Select(r => YearMonth.Key(r.Year, r.Month)).ToArray();
+    var firstKey = keys[0];
+    var monthSpan = Math.Max(1, keys[^1] - firstKey);
+    var minimum = Rows.Min(r => r.Price);
+    var maximum = Rows.Max(r => r.Price);
+    var span = (double)(maximum - minimum);
+    var points = Rows.Select((row, i) => (
+        X: 80.0 + 680.0 * (keys[i] - firstKey) / monthSpan,
+        Y: span == 0 ? 112.0 : 190.0 - (double)(row.Price - minimum) / span * 156.0,
+        Key: keys[i],
+        row.Price)).ToArray();
+}
+
+<div class="chart">
+    <svg viewBox="0 0 800 235" role="img" aria-label="@($"График цены: {Title}")">
+        <line x1="80" x2="760" y1="34" y2="34" class="gridline" />
+        <line x1="80" x2="760" y1="112" y2="112" class="gridline" />
+        <line x1="80" x2="760" y1="190" y2="190" class="gridline" />
+        <g class="axis">
+            @if (span == 0)
+            {
+                <g><text x="72" y="116" text-anchor="end">@minimum.ToString("#,0.##")</text></g>
+            }
+            else
+            {
+                <g><text x="72" y="38" text-anchor="end">@maximum.ToString("#,0.##")</text></g>
+                <g><text x="72" y="116" text-anchor="end">@(((maximum + minimum) / 2).ToString("#,0.##"))</text></g>
+                <g><text x="72" y="194" text-anchor="end">@minimum.ToString("#,0.##")</text></g>
+            }
+        </g>
+        @for (var i = 1; i < points.Length; i++)
+        {
+            @if (points[i].Key == points[i - 1].Key + 1)
+            {
+                <line x1="@C(points[i - 1].X)" y1="@C(points[i - 1].Y)" x2="@C(points[i].X)" y2="@C(points[i].Y)" class="trend" />
+            }
+        }
+        @for (var i = 0; i < points.Length; i++)
+        {
+            var point = points[i];
+            var (year, month) = YearMonth.FromKey(point.Key);
+            <circle cx="@C(point.X)" cy="@C(point.Y)" r="@(points.Length > 36 ? 2.5 : 4)" class="dot">
+                <title>@YearMonth.Display(point.Key): @point.Price.ToString("#,0.00") ₽</title>
+            </circle>
+            @if (i == 0 || i == points.Length - 1 || (month == 1 && point.X - points[0].X > 40 && points[^1].X - point.X > 40))
+            {
+                <g><text class="axis" x="@C(point.X)" y="219" text-anchor="middle">@(month == 1 ? year.ToString() : YearMonth.Display(point.Key))</text></g>
+            }
+        }
+    </svg>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<PriceRow> Rows { get; set; } = [];
+    [Parameter] public string Title { get; set; } = "";
+    private static string C(double value) => value.ToString("0.##", CultureInfo.InvariantCulture);
+}

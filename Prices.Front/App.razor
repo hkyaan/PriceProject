@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <base href="/" />
+    <link rel="stylesheet" href="_content/Prices.Front/site.css" />
+    <HeadOutlet />
+    <title>Цены на продукты</title>
+</head>
+<body>
+    <Router AppAssembly="@typeof(App).Assembly">
+        <Found Context="route">
+            <AuthorizeRouteView RouteData="@route" DefaultLayout="@typeof(MainLayout)">
+                <NotAuthorized><p role="alert">Для доступа <a href="/login">войдите в систему</a> с подходящей ролью.</p></NotAuthorized>
+            </AuthorizeRouteView>
+        </Found>
+        <NotFound><p>Страница не найдена. <a href="/">К ценам</a></p></NotFound>
+    </Router>
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+@* Загрузка цен из файла CSV или из вставленного текста. *@
+@using System.Text
+@inject ApiClient Api
+
+<section class="panel">
+    <h2>Импорт цен из CSV</h2>
+    <p class="muted">Формат строки: <code>Товар;Регион;Год;Месяц;Цена[;Категория;Единица]</code>. Первая строка с заголовком
+        «Товар;…» пропускается. Новые товары и регионы создаются автоматически. Цены, внесённые из другого источника,
+        не перезаписываются. Пример файла — <code>samples/prices-2026.csv</code>.</p>
+
+    <div class="filters">
+        <label>Источник
+            <select @bind="sourceId" disabled="@busy">
+                <option value="0">Выберите источник</option>
+                @foreach (var source in Sources.Where(s => s.DocumentType == SourceType.CsvFile))
+                {
+                    <option value="@source.Id">@source.SourceName</option>
+                }
+            </select>
+        </label>
+        <label>Файл (UTF-8 или Windows-1251)
+            <InputFile accept=".csv,.txt,text/csv" OnChange="ReadFile" disabled="@busy" />
+        </label>
+    </div>
+    <label class="wide">Содержимое
+        <textarea rows="8" @bind="csv" disabled="@busy" placeholder="Товар;Регион;Год;Месяц;Цена"></textarea>
+    </label>
+    <div class="actions">
+        <button disabled="@(busy || sourceId == 0 || string.IsNullOrWhiteSpace(csv))" @onclick="Import">Загрузить</button>
+        <button class="secondary" disabled="@busy" @onclick="InsertExample">Вставить пример</button>
+    </div>
+    @if (!Sources.Any(s => s.DocumentType == SourceType.CsvFile))
+    {
+        <p>Сначала создайте источник типа «Файл CSV» на вкладке «Источники».</p>
+    }
+    @if (busy) { <p role="status">Загрузка…</p> }
+    @if (error is not null) { <p class="error" role="alert">@error</p> }
+    @if (status is not null) { <p class="success" role="status">@status</p> }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public List<DataSource> Sources { get; set; } = [];
+
+    private const long MaxFileSize = 4 * 1024 * 1024;
+    private int sourceId;
+    private string csv = "";
+    private string? error;
+    private string? status;
+    private bool busy;
+
+    static CsvImport() => Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
+    protected override void OnParametersSet()
+    {
+        if (sourceId == 0) sourceId = Sources.FirstOrDefault(s => s.DocumentType == SourceType.CsvFile)?.Id ?? 0;
+    }
+
+    private async Task ReadFile(InputFileChangeEventArgs e)
+    {
+        error = status = null;
+        if (e.File.Size > MaxFileSize)
+        {
+            error = "Файл больше 4 МБ.";
+            return;
+        }
+        busy = true;
+        try
+        {
+            using var memory = new MemoryStream();
+            await using (var stream = e.File.OpenReadStream(MaxFileSize)) await stream.CopyToAsync(memory);
+            var bytes = memory.ToArray();
+            // Excel в русской Windows сохраняет CSV в кодировке Windows-1251.
+            try { csv = new UTF8Encoding(false, true).GetString(bytes).TrimStart('﻿'); }
+            catch (DecoderFallbackException) { csv = Encoding.GetEncoding(1251).GetString(bytes); }
+            status = $"Файл «{e.File.Name}» прочитан. Проверьте содержимое и нажмите «Загрузить».";
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException) { error = "Не удалось прочитать файл."; }
+        finally { busy = false; }
+    }
+
+    private void InsertExample()
+    {
+        csv = """
+            Товар;Регион;Год;Месяц;Цена;Категория;Единица
+            Хлеб пшеничный;Москва;2026;1;113,40
+            Молоко питьевое;Москва;2026;1;113,90
+            Кофе молотый;Москва;2026;1;1890;Бакалея;кг
+            """;
+        error = status = null;
+    }
+
+    private async Task Import()
+    {
+        busy = true;
+        error = status = null;
+        try
+        {
+            var result = await Api.PostAsync<ImportResult>($"/api/sources/{sourceId}/import", new CsvImportRequest(csv));
+            status = $"Импорт завершён. Добавлено цен: {result.Added}, обновлено: {result.Updated}, " +
+                     $"пропущено (есть цена из другого источника): {result.Skipped}. " +
+                     $"Новых товаров: {result.NewProducts}, регионов: {result.NewRegions}.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException) { error = ex.Message; }
+        finally { busy = false; }
+    }
+}

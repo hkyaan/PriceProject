@@ -1,0 +1,153 @@
+@page "/basket"
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject ApiClient Api
+
+<h1>Потребительская корзина</h1>
+<p class="muted">Сравнение цен всех товаров региона между двумя месяцами. Индекс показывает, на сколько процентов изменилась
+    стоимость набора из одной единицы каждого товара (учитываются товары с ценами на обе даты).</p>
+
+<section class="panel" aria-label="Запрос корзины">
+    <form class="filters" @onsubmit="Load" @onsubmit:preventDefault>
+        <label>Регион
+            <select @bind="regionId" disabled="@busy">
+                @foreach (var region in regions)
+                {
+                    <option value="@region.Id">@region.Name</option>
+                }
+            </select>
+        </label>
+        <label>Базовый месяц <input type="month" required @bind="from" disabled="@busy" /></label>
+        <label>Сравнить с <input type="month" required @bind="to" disabled="@busy" /></label>
+        <button disabled="@(busy || regions.Count == 0)">Рассчитать</button>
+    </form>
+</section>
+
+@if (busy) { <p role="status">Загрузка…</p> }
+@if (error is not null) { <p class="error" role="alert">@error</p> }
+
+@if (report is not null)
+{
+    <section class="panel">
+        <div class="section-heading">
+            <div>
+                <h2>@report.Region</h2>
+                <p class="muted">@Period(report.From) → @Period(report.To)</p>
+            </div>
+            @if (report.Rows.Count > 0)
+            {
+                <div class="actions">
+                    <a class="button secondary" href="@(url + "&format=csv")">Скачать CSV</a>
+                    <a class="button secondary" href="@(url + "&format=html")">Скачать HTML</a>
+                </div>
+            }
+        </div>
+
+        @if (report.Rows.Count == 0)
+        {
+            <p>На выбранные месяцы цен нет.</p>
+        }
+        else
+        {
+            @if (report.IndexPercent is { } index)
+            {
+                <div class="stats">
+                    <div class="stat"><span>Стоимость корзины (база)</span><strong>@Money(report.StartTotal!.Value)</strong></div>
+                    <div class="stat"><span>Стоимость корзины (сравнение)</span><strong>@Money(report.EndTotal!.Value)</strong></div>
+                    <div class="stat @(index > 0 ? "up" : index < 0 ? "down" : "")">
+                        <span>Индекс корзины</span><strong>@index.ToString("+0.00;-0.00;0") %</strong>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <p>Нет товаров с ценами на обе даты, индекс не рассчитан.</p>
+            }
+
+            <div class="table-scroll">
+                <table>
+                    <thead><tr>
+                        <th scope="col">Товар</th><th scope="col">Ед.</th>
+                        <th scope="col">@Period(report.From), ₽</th><th scope="col">@Period(report.To), ₽</th>
+                        <th scope="col">Изменение</th><th scope="col" class="bar-col"></th>
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var group in report.Rows.GroupBy(r => r.Category))
+                    {
+                        <tr class="group"><th colspan="6">@group.Key</th></tr>
+                        @foreach (var row in group)
+                        {
+                            <tr>
+                                <th scope="row">@row.Product</th>
+                                <td class="muted">@row.Unit</td>
+                                <td>@(row.Start?.ToString("#,0.00") ?? "—")</td>
+                                <td>@(row.End?.ToString("#,0.00") ?? "—")</td>
+                                <td class="@(row.ChangePercent > 0 ? "up" : row.ChangePercent < 0 ? "down" : "")">
+                                    @(row.ChangePercent is { } c ? c.ToString("+0.00;-0.00;0") + " %" : "—")
+                                </td>
+                                <td class="bar-col">
+                                    @if (row.ChangePercent is { } p && maxChange > 0)
+                                    {
+                                        <span class="bar @(p < 0 ? "down" : "up")"
+                                              style="width:@((Math.Abs(p) / maxChange * 100).ToString("0.#", CultureInfo.InvariantCulture))%"></span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+
+@code {
+    private List<Region> regions = [];
+    private BasketReport? report;
+    private string? url;
+    private string? error;
+    private int regionId;
+    private DateTime from = new(2024, 12, 1);
+    private DateTime to = new(2025, 12, 1);
+    private decimal maxChange;
+    private bool busy = true;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            regions = await Api.GetAsync<List<Region>>("/api/regions");
+            regionId = regions.FirstOrDefault()?.Id ?? 0;
+            if (regionId > 0) await Load();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException) { error = ex.Message; }
+        finally { busy = false; StateHasChanged(); }
+    }
+
+    private async Task Load()
+    {
+        busy = true;
+        error = null;
+        report = null;
+        try
+        {
+            if (to < from)
+            {
+                error = "Базовый месяц должен быть не позже месяца сравнения.";
+                return;
+            }
+            url = $"/api/basket?regionId={regionId}&from={from:yyyy-MM}&to={to:yyyy-MM}";
+            report = await Api.GetAsync<BasketReport>(url);
+            maxChange = report.Rows.Select(r => Math.Abs(r.ChangePercent ?? 0)).DefaultIfEmpty(0).Max();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or JSException) { error = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private static string Money(decimal value) => value.ToString("#,0.00") + " ₽";
+
+    private static string Period(string value) =>
+        YearMonth.TryParse(value, out var key) ? YearMonth.Display(key) : value;
+}
