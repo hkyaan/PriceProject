@@ -5,6 +5,7 @@ namespace Prices.Infrastructure;
 
 public class Repository<T>(PricesDb db) : IRepository<T> where T : class, IEntity
 {
+    protected PricesDb Db => db;
     protected virtual IQueryable<T> Query => db.Set<T>().AsNoTracking();
 
     public Task<List<T>> ListAsync(CancellationToken token) => Query.OrderBy(x => x.Id).ToListAsync(token);
@@ -42,6 +43,12 @@ public sealed class PriceRepository(PricesDb db) : Repository<PriceRecord>(db), 
     public Task<List<PriceRecord>> ForPeriodAsync(int productId, int regionId, int fromKey, int toKey, CancellationToken token) =>
         Query.Where(r => r.ProductId == productId && r.RegionId == regionId &&
                          r.Year * 12 + r.Month - 1 >= fromKey && r.Year * 12 + r.Month - 1 <= toKey)
+            .OrderBy(r => r.Year).ThenBy(r => r.Month).ToListAsync(token);
+
+    public Task<List<PriceRecord>> ForRegionAsync(int regionId, int fromKey, int toKey, CancellationToken token) =>
+        Db.Set<PriceRecord>().AsNoTracking()
+            .Where(r => r.RegionId == regionId &&
+                        r.Year * 12 + r.Month - 1 >= fromKey && r.Year * 12 + r.Month - 1 <= toKey)
             .OrderBy(r => r.Year).ThenBy(r => r.Month).ToListAsync(token);
 
     public Task<List<PriceRecord>> AtMonthAsync(int regionId, int key, CancellationToken token)

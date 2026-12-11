@@ -119,6 +119,12 @@ public sealed record BasketRow(string Product, string Category, string Unit, dec
 public sealed record BasketReport(string Region, string From, string To, List<BasketRow> Rows,
     decimal? StartTotal, decimal? EndTotal, decimal? IndexPercent);
 
+/// <summary>Краткая сводка по товару для карточки-превью: последняя цена, изменение и ряд цен для мини-графика.</summary>
+public sealed record OverviewItem(int ProductId, string Product, string Category, string Unit,
+    decimal? Last, decimal? ChangePercent, int Months, List<decimal> Series);
+
+public sealed record Overview(string Region, string From, string To, List<OverviewItem> Items);
+
 public sealed record ImportResult(int Added, int Updated, int Skipped, int NewProducts, int NewRegions);
 
 public sealed record CsvImportRequest(string Csv);
@@ -183,4 +189,5 @@ public interface IPriceRepository : IRepository<PriceRecord>
 {
     Task<List<PriceRecord>> ForPeriodAsync(int productId, int regionId, int fromKey, int toKey, CancellationToken token);
     Task<List<PriceRecord>> AtMonthAsync(int regionId, int key, CancellationToken token);
+    Task<List<PriceRecord>> ForRegionAsync(int regionId, int fromKey, int toKey, CancellationToken token);
 }

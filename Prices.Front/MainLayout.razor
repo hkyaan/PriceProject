@@ -1,22 +1,68 @@
 @inherits LayoutComponentBase
 
-<header class="site-header">
-    <nav class="container navigation" aria-label="Основное меню">
-        <a class="brand" href="/">🛒 Цены на продукты</a>
+@* Макет: верхняя панель + боковое меню. Сворачивание меню работает без скриптов (скрытый флажок + label). *@
+<input type="checkbox" id="nav-toggle" class="nav-toggle" aria-hidden="true" />
+<header class="topbar">
+    <div class="topbar-start">
         <AuthorizeView>
             <Authorized>
-                <a href="/">Динамика цены</a>
-                <a href="/basket">Корзина</a>
-                <AuthorizeView Roles="Administrator" Context="admin">
-                    <a href="/management">Управление</a>
-                </AuthorizeView>
-                <span class="muted">@context.User.Identity?.Name</span>
+                <label for="nav-toggle" class="icon-button" title="Меню" aria-label="Свернуть или развернуть меню">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" /></svg>
+                </label>
+            </Authorized>
+        </AuthorizeView>
+        <a class="brand" href="/" aria-label="Цены на продукты — на главную">
+            <span class="logo" aria-hidden="true">₽</span>
+            <span class="brand-name">Цены<b>Продукты</b></span>
+            <sup>RU</sup>
+        </a>
+    </div>
+    <AuthorizeView>
+        <Authorized>
+            <div class="topbar-end">
+                <span class="role-chip">@(context.User.IsInRole("Administrator") ? "Администратор" : "Аналитик")</span>
+                <span class="avatar" title="@context.User.Identity?.Name">@Initial(context.User.Identity?.Name)</span>
                 <form method="post" action="/session/logout">
                     <AntiforgeryToken />
                     <button class="quiet" type="submit">Выйти</button>
                 </form>
-            </Authorized>
-        </AuthorizeView>
-    </nav>
+            </div>
+        </Authorized>
+    </AuthorizeView>
 </header>
-<main class="container">@Body</main>
+
+<AuthorizeView>
+    <Authorized>
+        <div class="shell">
+            <nav class="sidebar" aria-label="Основное меню">
+                <NavLink class="side-link" href="/" Match="NavLinkMatch.All">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17.25 9 11.2l4 4 6.5-7.3L21 9.3l-8 9-4-4-4.6 4.6z M3 20h18v1.5H3z" /></svg>
+                    <span>Динамика цены</span>
+                </NavLink>
+                <NavLink class="side-link" href="/basket">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5.2 4H2V2h4.5l.9 2H21l-3.6 8.1a2 2 0 0 1-1.8 1.2H8.1L7 15.3V16h12v2H5v-3.2L6.6 12z" /></svg>
+                    <span>Корзина</span>
+                </NavLink>
+                <AuthorizeView Roles="Administrator" Context="admin">
+                    <hr />
+                    <p class="side-title">Администрирование</p>
+                    <NavLink class="side-link" href="/management">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.8 1.7 1L11 21h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" /></svg>
+                        <span>Управление</span>
+                    </NavLink>
+                </AuthorizeView>
+                <hr />
+                <p class="side-note">Учебный проект. Демо-цены синтетические.</p>
+            </nav>
+            <main class="content">@Body</main>
+        </div>
+    </Authorized>
+    <NotAuthorized>
+        <main class="content content-plain">@Body</main>
+    </NotAuthorized>
+</AuthorizeView>
+
+@code {
+    private static string Initial(string? name) =>
+        string.IsNullOrEmpty(name) ? "?" : char.ToUpperInvariant(name[0]).ToString();
+}

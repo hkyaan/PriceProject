@@ -1,0 +1,68 @@
+@* Карточка товара в стиле превью видео: «обложка» с мини-графиком, плашка изменения цены, название и подпись. *@
+
+<button type="button" class="card @(Selected ? "selected" : "") @(Compact ? "compact" : "")" @onclick="OnSelect"
+        aria-pressed="@(Selected ? "true" : "false")">
+    <span class="thumb" style="--hue:@Hue(Item.Category)">
+        @if (Item.Series.Count >= 2)
+        {
+            <svg viewBox="0 0 160 90" preserveAspectRatio="none" aria-hidden="true">
+                <path class="spark-area" d="@Path(true)" />
+                <path class="spark-line" d="@Path(false)" />
+            </svg>
+        }
+        else
+        {
+            <span class="thumb-empty">нет данных</span>
+        }
+        <span class="thumb-category">@Item.Category</span>
+        @if (Item.ChangePercent is { } change)
+        {
+            <span class="badge @(change > 0 ? "up" : change < 0 ? "down" : "")">@change.ToString("+0.0;-0.0;0") %</span>
+        }
+        @if (Selected)
+        {
+            <span class="now-playing">▶ Сейчас</span>
+        }
+    </span>
+    <span class="card-body">
+        <span class="card-avatar" style="--hue:@Hue(Item.Category)">@Item.Product[0]</span>
+        <span class="card-text">
+            <span class="card-title">@Item.Product</span>
+            <span class="card-meta">
+                @(Item.Last is { } last ? $"{last:#,0.00} ₽/{Item.Unit}" : "цены нет")
+                · @Item.Months мес.
+            </span>
+        </span>
+    </span>
+</button>
+
+@code {
+    [Parameter, EditorRequired] public OverviewItem Item { get; set; } = default!;
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public bool Compact { get; set; }
+    [Parameter] public EventCallback OnSelect { get; set; }
+
+    /// <summary>Оттенок «обложки» зависит от категории: карточки одной категории одного цвета.</summary>
+    public static int Hue(string category)
+    {
+        var hash = 0;
+        foreach (var ch in category) hash = unchecked(hash * 31 + ch);
+        int[] hues = [8, 28, 200, 265, 145, 330, 45, 185];
+        return hues[Math.Abs(hash % hues.Length)];
+    }
+
+    private string Path(bool area)
+    {
+        var values = Item.Series;
+        var min = values.Min();
+        var max = values.Max();
+        var span = max == min ? 1m : max - min;
+        var points = values.Select((v, i) => (
+            X: 4 + 152.0 * i / (values.Count - 1),
+            Y: 80 - (double)((v - min) / span) * 56)).ToArray();
+        var line = string.Join(" ", points.Select((p, i) => $"{(i == 0 ? "M" : "L")}{F(p.X)},{F(p.Y)}"));
+        return area ? $"{line} L{F(points[^1].X)},90 L{F(points[0].X)},90 Z" : line;
+    }
+
+    private static string F(double value) => value.ToString("0.#", CultureInfo.InvariantCulture);
+}

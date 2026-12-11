@@ -74,6 +74,7 @@ samples/               пример файла для импорта
 | GET | `/api/products`, `/api/regions`, `/api/sources`, `/api/prices` (+ `/{id}`) | вошедшие |
 | POST / PUT / DELETE | те же адреса | администратор |
 | GET | `/api/report?productId=&regionId=&from=ГГГГ-ММ&to=ГГГГ-ММ[&format=csv\|html]` | вошедшие |
+| GET | `/api/overview?regionId=&from=ГГГГ-ММ&to=ГГГГ-ММ` (сводка по всем товарам для карточек) | вошедшие |
 | GET | `/api/basket?regionId=&from=ГГГГ-ММ&to=ГГГГ-ММ[&format=csv\|html]` | вошедшие |
 | POST | `/api/sources/{id}/import` с телом `{ "csv": "..." }` | администратор |
 

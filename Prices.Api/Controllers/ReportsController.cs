@@ -42,6 +42,26 @@ public sealed class ReportsController(IRepository<Product> products, IRepository
         return Export(format, $"price-{productId}-{regionId}-{report.From}-{report.To}", title, header, rows, footer);
     }
 
+    /// <summary>Сводка по всем товарам региона за период: для карточек-превью на главной странице.</summary>
+    [HttpGet("overview")]
+    public async Task<IActionResult> Overview(int regionId, string? from, string? to, CancellationToken token)
+    {
+        if (Validate(from, to, null, out var fromKey, out var toKey) is { } invalid) return invalid;
+        var region = await regions.FindAsync(regionId, token);
+        if (region is null) return NotFound("Регион не найден.");
+
+        var byProduct = (await prices.ForRegionAsync(regionId, fromKey, toKey, token))
+            .GroupBy(r => r.ProductId).ToDictionary(g => g.Key, g => g.ToList());
+        var items = (await products.ListAsync(token)).Select(p =>
+        {
+            var series = byProduct.TryGetValue(p.Id, out var list) ? list : [];
+            decimal? change = series.Count >= 2 ? PriceMath.Percent(series[0].Price, series[^1].Price) : null;
+            return new OverviewItem(p.Id, p.Name, p.Category, p.Unit, series.LastOrDefault()?.Price, change,
+                series.Count, series.Select(r => r.Price).ToList());
+        }).ToList();
+        return Ok(new Overview(region.Name, YearMonth.Format(fromKey), YearMonth.Format(toKey), items));
+    }
+
     /// <summary>Индекс корзины: изменение цен всех товаров региона между двумя месяцами.</summary>
     [HttpGet("basket")]
     public async Task<IActionResult> Basket(int regionId, string? from, string? to, string? format, CancellationToken token)
