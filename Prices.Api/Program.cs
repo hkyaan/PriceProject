@@ -39,8 +39,9 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<PricesDb>();
     await db.Database.MigrateAsync();
-    if (app.Configuration.GetValue("SeedDemoData", true))
-        await DemoDataSeeder.SeedAsync(db, CancellationToken.None);
+    // Пустая база заполняется ценами Росстата за 2022–2025 годы.
+    if (app.Configuration.GetValue("SeedData", true))
+        await RosstatSeeder.SeedAsync(db, CancellationToken.None);
 }
 
 app.UseRequestLocalization("ru-RU");

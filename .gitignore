@@ -8,3 +8,7 @@ publish/
 *.user
 .DS_Store
 .claude/
+
+# Исходные файлы Росстата (большие, скачиваются с сайта)
+*.xlsx
+__pycache__/

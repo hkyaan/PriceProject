@@ -3,4 +3,8 @@
     <ProjectReference Include="../Prices.Domain/Prices.Domain.csproj" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.*" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Цены Росстата за 2022–2025 для начального заполнения базы. -->
+    <EmbeddedResource Include="Data/rosstat-prices-2022-2025.csv" LogicalName="rosstat-prices.csv" />
+  </ItemGroup>
 </Project>

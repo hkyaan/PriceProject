@@ -2,6 +2,7 @@
 @attribute [Authorize]
 @rendermode InteractiveServer
 @inject ApiClient Api
+@inject IJSRuntime JS
 
 <PageTitle>@(report is null ? "Цены на продукты" : $"{report.Product} — цены")</PageTitle>
 
@@ -202,6 +203,9 @@
         if (id == productId || busy) return;
         productId = id;
         busy = true;
+        // Как при выборе видео: возвращаемся к «плееру» вверху страницы.
+        try { await JS.InvokeVoidAsync("scrollTo", new { top = 0, behavior = "smooth" }); }
+        catch (JSException) { }
         try { await LoadReport(); }
         catch (Exception ex) when (ex is InvalidOperationException or JSException) { error = ex.Message; }
         finally { busy = false; }
