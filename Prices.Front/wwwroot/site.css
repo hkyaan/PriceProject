@@ -74,8 +74,7 @@ code { background: var(--raised); padding: 1px 6px; border-radius: 6px; font-siz
     width: 30px; height: 21px; border-radius: 6px; background: var(--red); color: #fff;
     display: grid; place-items: center; font-weight: 700; font-size: 13px;
 }
-.brand-name { font-size: 19px; letter-spacing: -.04em; font-weight: 500; }
-.brand-name b { font-weight: 700; }
+.brand-name { font-size: 20px; letter-spacing: -.03em; font-weight: 700; }
 .brand sup { font-size: 9px; color: var(--muted); align-self: flex-start; margin-top: 6px; }
 .role-chip { background: var(--raised); border-radius: 16px; padding: 4px 12px; font-size: 12px; font-weight: 500; }
 .avatar {
